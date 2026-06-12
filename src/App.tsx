@@ -2,51 +2,38 @@ import { useEffect, useState } from "react";
 import dayjs, { Dayjs } from "dayjs";
 import { ConfigProvider, theme } from "antd";
 import Calendar from "./components/Calendar";
-import SpendModal from "./components/SpendModal";
-import GoalModal from "./components/GoalModal";
-import { SPEND_COLORS, YELLOW_THRESHOLD } from "./utils/spendColor";
-import {
-  createEntryId,
-  migrateSpendMap,
-  SpendEntry,
-  SpendMap,
-} from "./utils/spendEntry";
+import WorkModal from "./components/WorkModal";
+import WageModal from "./components/WageModal";
+import { migrateWorkMap, WorkMap } from "./utils/workEntry";
 import "./App.css";
 
-const STORAGE_KEY = "nospend.spends.v2";
-const LEGACY_STORAGE_KEY = "nospend.spends.v1";
-const GOALS_STORAGE_KEY = "nospend.goals.v1";
+const WORK_STORAGE_KEY = "salary.work.v1";
+const WAGE_STORAGE_KEY = "salary.hourlyWage.v1";
 
-type GoalMap = Record<string, number>;
+type WageMap = Record<string, number>;
 
 const formatKey = (date: Dayjs) => date.format("YYYY-MM-DD");
 const formatMonthKey = (date: Dayjs) => date.format("YYYY-MM");
 
-const loadInitialSpends = (): SpendMap => {
+const loadInitialWork = (): WorkMap => {
   if (typeof window === "undefined") return {};
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored) return migrateSpendMap(JSON.parse(stored));
-    const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (legacy) {
-      const migrated = migrateSpendMap(JSON.parse(legacy));
-      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-      return migrated;
-    }
+    const stored = window.localStorage.getItem(WORK_STORAGE_KEY);
+    if (stored) return migrateWorkMap(JSON.parse(stored));
   } catch {
     /* noop */
   }
   return {};
 };
 
-const loadInitialGoals = (): GoalMap => {
+const loadInitialWages = (): WageMap => {
   if (typeof window === "undefined") return {};
   try {
-    const stored = window.localStorage.getItem(GOALS_STORAGE_KEY);
+    const stored = window.localStorage.getItem(WAGE_STORAGE_KEY);
     if (!stored) return {};
     const parsed = JSON.parse(stored);
     if (!parsed || typeof parsed !== "object") return {};
-    const result: GoalMap = {};
+    const result: WageMap = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (typeof value === "number" && value > 0) result[key] = value;
     }
@@ -57,27 +44,27 @@ const loadInitialGoals = (): GoalMap => {
 };
 
 const App = () => {
-  const [spends, setSpends] = useState<SpendMap>(() => loadInitialSpends());
-  const [goals, setGoals] = useState<GoalMap>(() => loadInitialGoals());
+  const [work, setWork] = useState<WorkMap>(() => loadInitialWork());
+  const [wages, setWages] = useState<WageMap>(() => loadInitialWages());
   const [month, setMonth] = useState<Dayjs>(() => dayjs().startOf("month"));
   const [selectedDate, setSelectedDate] = useState<Dayjs | null>(null);
-  const [editingGoalMonth, setEditingGoalMonth] = useState<Dayjs | null>(null);
+  const [editingWageMonth, setEditingWageMonth] = useState<Dayjs | null>(null);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(spends));
+      window.localStorage.setItem(WORK_STORAGE_KEY, JSON.stringify(work));
     } catch {
       /* noop */
     }
-  }, [spends]);
+  }, [work]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goals));
+      window.localStorage.setItem(WAGE_STORAGE_KEY, JSON.stringify(wages));
     } catch {
       /* noop */
     }
-  }, [goals]);
+  }, [wages]);
 
   const onPrevMonthHandler = () => {
     setMonth((current) => current.subtract(1, "month"));
@@ -95,68 +82,61 @@ const App = () => {
     setSelectedDate(() => null);
   };
 
-  const onAddEntryHandler = (date: Dayjs, amount: number) => {
+  const onSaveEntryHandler = (date: Dayjs, hours: number, minutes: number) => {
     const key = formatKey(date);
-    const newEntry: SpendEntry = { id: createEntryId(), amount };
-    setSpends((current) => ({
+    setWork((current) => ({
       ...current,
-      [key]: [...(current[key] ?? []), newEntry],
+      [key]: { hours, minutes },
     }));
   };
 
-  const onRemoveEntryHandler = (date: Dayjs, entryId: string) => {
+  const onRemoveEntryHandler = (date: Dayjs) => {
     const key = formatKey(date);
-    setSpends((current) => {
-      const existing = current[key];
-      if (!existing) return current;
-      const remaining = existing.filter((entry) => entry.id !== entryId);
-      const next = { ...current };
-      if (remaining.length === 0) {
-        delete next[key];
-      } else {
-        next[key] = remaining;
-      }
-      return next;
-    });
-  };
-
-  const onEditGoalHandler = () => {
-    setEditingGoalMonth(() => month);
-  };
-
-  const onCloseGoalModalHandler = () => {
-    setEditingGoalMonth(() => null);
-  };
-
-  const onSaveGoalHandler = (goal: number) => {
-    if (!editingGoalMonth) return;
-    const key = formatMonthKey(editingGoalMonth);
-    setGoals((current) => ({ ...current, [key]: goal }));
-    setEditingGoalMonth(() => null);
-  };
-
-  const onRemoveGoalHandler = () => {
-    if (!editingGoalMonth) return;
-    const key = formatMonthKey(editingGoalMonth);
-    setGoals((current) => {
+    setWork((current) => {
+      if (!current[key]) return current;
       const next = { ...current };
       delete next[key];
       return next;
     });
-    setEditingGoalMonth(() => null);
   };
 
-  const selectedEntries = selectedDate ? spends[formatKey(selectedDate)] ?? [] : [];
-  const currentGoal = goals[formatMonthKey(month)];
-  const editingGoalKey = editingGoalMonth ? formatMonthKey(editingGoalMonth) : null;
-  const editingInitialGoal = editingGoalKey ? goals[editingGoalKey] : undefined;
+  const onEditWageHandler = () => {
+    setEditingWageMonth(() => month);
+  };
+
+  const onCloseWageModalHandler = () => {
+    setEditingWageMonth(() => null);
+  };
+
+  const onSaveWageHandler = (wage: number) => {
+    if (!editingWageMonth) return;
+    const key = formatMonthKey(editingWageMonth);
+    setWages((current) => ({ ...current, [key]: wage }));
+    setEditingWageMonth(() => null);
+  };
+
+  const onRemoveWageHandler = () => {
+    if (!editingWageMonth) return;
+    const key = formatMonthKey(editingWageMonth);
+    setWages((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setEditingWageMonth(() => null);
+  };
+
+  const selectedEntry = selectedDate ? work[formatKey(selectedDate)] : undefined;
+  const currentWage = wages[formatMonthKey(month)];
+  const editingWageKey = editingWageMonth ? formatMonthKey(editingWageMonth) : null;
+  const editingInitialWage = editingWageKey ? wages[editingWageKey] : undefined;
 
   return (
     <ConfigProvider
       theme={{
         algorithm: theme.defaultAlgorithm,
         token: {
-          colorPrimary: "#22c55e",
+          colorPrimary: "#16a34a",
           borderRadius: 10,
         },
       }}
@@ -164,55 +144,31 @@ const App = () => {
       <div className="app">
         <Calendar
           month={month}
-          spends={spends}
-          goal={currentGoal}
+          work={work}
+          hourlyWage={currentWage}
           onPrevMonthHandler={onPrevMonthHandler}
           onNextMonthHandler={onNextMonthHandler}
           onSelectDateHandler={onSelectDateHandler}
-          onEditGoalHandler={onEditGoalHandler}
+          onEditWageHandler={onEditWageHandler}
         />
 
-        <ul className="app__legend" aria-label="Color legend">
-          <li>
-            <span
-              className="app__legend-dot"
-              style={{ background: SPEND_COLORS.zero }}
-            />
-            0 kr
-          </li>
-          <li>
-            <span
-              className="app__legend-dot"
-              style={{ background: SPEND_COLORS.low }}
-            />
-            &lt; {YELLOW_THRESHOLD} kr
-          </li>
-          <li>
-            <span
-              className="app__legend-dot"
-              style={{ background: SPEND_COLORS.high }}
-            />
-            &gt; {YELLOW_THRESHOLD} kr
-          </li>
-        </ul>
-
-        <SpendModal
+        <WorkModal
           date={selectedDate}
-          entries={selectedEntries}
-          onAddEntryHandler={onAddEntryHandler}
+          entry={selectedEntry}
+          hourlyWage={currentWage}
+          onSaveEntryHandler={onSaveEntryHandler}
           onRemoveEntryHandler={onRemoveEntryHandler}
           onCloseHandler={onCloseModalHandler}
         />
 
-        <GoalModal
+        <WageModal
           monthLabel={
-            editingGoalMonth ? editingGoalMonth.format("MMMM YYYY") : null
+            editingWageMonth ? editingWageMonth.format("MMMM YYYY") : null
           }
-          initialGoal={editingInitialGoal}
-          maxDays={editingGoalMonth ? editingGoalMonth.daysInMonth() : 31}
-          onSaveHandler={onSaveGoalHandler}
-          onRemoveHandler={onRemoveGoalHandler}
-          onCloseHandler={onCloseGoalModalHandler}
+          initialWage={editingInitialWage}
+          onSaveHandler={onSaveWageHandler}
+          onRemoveHandler={onRemoveWageHandler}
+          onCloseHandler={onCloseWageModalHandler}
         />
       </div>
     </ConfigProvider>

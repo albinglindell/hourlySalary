@@ -1,35 +1,36 @@
 import { useMemo } from "react";
 import dayjs, { Dayjs } from "dayjs";
-import { getSpendLevel, SPEND_COLORS } from "../utils/spendColor";
 import {
-  formatAmount,
-  getDayTotal,
-  getLowestPastMonth,
-  getMonthTotal,
-  SpendMap,
-} from "../utils/spendEntry";
+  formatDuration,
+  formatMoney,
+  getDayMinutes,
+  getEarnings,
+  getMonthMinutes,
+  WorkMap,
+} from "../utils/workEntry";
 import "./Calendar.css";
 
 type CalendarProps = {
   month: Dayjs;
-  spends: SpendMap;
-  goal: number | undefined;
+  work: WorkMap;
+  hourlyWage: number | undefined;
   onPrevMonthHandler: () => void;
   onNextMonthHandler: () => void;
   onSelectDateHandler: (date: Dayjs) => void;
-  onEditGoalHandler: () => void;
+  onEditWageHandler: () => void;
 };
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_LABELS = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
+const WORKED_COLOR = "#22c55e";
 
 const Calendar = ({
   month,
-  spends,
-  goal,
+  work,
+  hourlyWage,
   onPrevMonthHandler,
   onNextMonthHandler,
   onSelectDateHandler,
-  onEditGoalHandler,
+  onEditWageHandler,
 }: CalendarProps) => {
   const days = useMemo(() => {
     const startOfMonth = month.startOf("month");
@@ -43,31 +44,14 @@ const Calendar = ({
   }, [month]);
 
   const today = dayjs();
-  const currentMonthKey = today.format("YYYY-MM");
+  const monthKey = month.format("YYYY-MM");
 
-  const { monthTotal, noSpendDays } = useMemo(() => {
-    const monthKeyPrefix = month.format("YYYY-MM");
-    let zeroDays = 0;
-    for (const [key, entries] of Object.entries(spends)) {
-      if (!key.startsWith(monthKeyPrefix)) continue;
-      if (!entries || entries.length === 0) continue;
-      if (getDayTotal(entries) === 0) zeroDays += 1;
-    }
-    return {
-      monthTotal: getMonthTotal(spends, monthKeyPrefix),
-      noSpendDays: zeroDays,
-    };
-  }, [month, spends]);
-
-  const lowestPastMonth = useMemo(
-    () => getLowestPastMonth(spends, currentMonthKey),
-    [spends, currentMonthKey]
-  );
-
-  const goalProgress =
-    goal !== undefined && goal > 0
-      ? Math.min(100, Math.round((noSpendDays / goal) * 100))
-      : 0;
+  const { monthMinutes, monthEarnings } = useMemo(() => {
+    const minutes = getMonthMinutes(work, monthKey);
+    const earnings =
+      hourlyWage !== undefined ? getEarnings(minutes, hourlyWage) : null;
+    return { monthMinutes: minutes, monthEarnings: earnings };
+  }, [work, monthKey, hourlyWage]);
 
   return (
     <div className="calendar">
@@ -75,7 +59,7 @@ const Calendar = ({
         <button
           type="button"
           className="calendar__nav"
-          aria-label="Previous month"
+          aria-label="Föregående månad"
           onClick={onPrevMonthHandler}
         >
           ‹
@@ -84,7 +68,7 @@ const Calendar = ({
         <button
           type="button"
           className="calendar__nav"
-          aria-label="Next month"
+          aria-label="Nästa månad"
           onClick={onNextMonthHandler}
         >
           ›
@@ -94,33 +78,19 @@ const Calendar = ({
       <button
         type="button"
         className="calendar__goal"
-        onClick={onEditGoalHandler}
+        onClick={onEditWageHandler}
         aria-label={
-          goal === undefined
-            ? "Set no-spend goal"
-            : `Edit no-spend goal: ${noSpendDays} of ${goal} days`
+          hourlyWage === undefined
+            ? "Sätt timlön"
+            : `Timlön: ${hourlyWage} kr per timme`
         }
       >
-        {goal === undefined ? (
-          <span className="calendar__goal-empty">+ Set no-spend goal</span>
+        {hourlyWage === undefined ? (
+          <span className="calendar__goal-empty">+ Sätt timlön</span>
         ) : (
-          <>
-            <span className="calendar__goal-label">
-              No-spend {noSpendDays} / {goal} days
-            </span>
-            <span
-              className="calendar__goal-bar"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={goal}
-              aria-valuenow={noSpendDays}
-            >
-              <span
-                className="calendar__goal-bar-fill"
-                style={{ width: `${goalProgress}%` }}
-              />
-            </span>
-          </>
+          <span className="calendar__goal-label">
+            Timlön: {hourlyWage.toLocaleString("sv-SE")} kr/h
+          </span>
         )}
       </button>
 
@@ -135,10 +105,9 @@ const Calendar = ({
       <div className="calendar__grid">
         {days.map((day) => {
           const key = day.format("YYYY-MM-DD");
-          const entries = spends[key];
-          const hasEntries = entries !== undefined && entries.length > 0;
-          const dayTotal = hasEntries ? getDayTotal(entries) : undefined;
-          const level = getSpendLevel(dayTotal);
+          const entry = work[key];
+          const dayMinutes = entry ? getDayMinutes(entry) : undefined;
+          const hasWorked = dayMinutes !== undefined && dayMinutes > 0;
           const isCurrentMonth = day.month() === month.month();
           const isToday = day.isSame(today, "day");
 
@@ -147,8 +116,10 @@ const Calendar = ({
               key={key}
               type="button"
               tabIndex={0}
-              aria-label={`${day.format("MMMM D, YYYY")}${
-                dayTotal !== undefined ? `, spent ${formatAmount(dayTotal)}` : ""
+              aria-label={`${day.format("D MMMM YYYY")}${
+                dayMinutes !== undefined
+                  ? `, arbetat ${formatDuration(dayMinutes)}`
+                  : ""
               }`}
               className={[
                 "calendar__cell",
@@ -158,15 +129,17 @@ const Calendar = ({
                 .filter(Boolean)
                 .join(" ")}
               style={
-                level === "none" || !isCurrentMonth
-                  ? undefined
-                  : { backgroundColor: SPEND_COLORS[level] }
+                hasWorked && isCurrentMonth
+                  ? { backgroundColor: WORKED_COLOR }
+                  : undefined
               }
               onClick={() => onSelectDateHandler(day)}
             >
               <span className="calendar__date-number">{day.date()}</span>
-              {dayTotal !== undefined && (
-                <span className="calendar__amount">{formatAmount(dayTotal)}</span>
+              {dayMinutes !== undefined && dayMinutes > 0 && (
+                <span className="calendar__amount">
+                  {formatDuration(dayMinutes)}
+                </span>
               )}
             </button>
           );
@@ -176,20 +149,16 @@ const Calendar = ({
       <div className="calendar__totals">
         <p
           className="calendar__total"
-          aria-label={`Total spent ${formatAmount(monthTotal)}`}
+          aria-label={`Totalt arbetat ${formatDuration(monthMinutes)}`}
         >
-          Total: {formatAmount(monthTotal)}
+          Arbetat: {formatDuration(monthMinutes)}
         </p>
-        {lowestPastMonth && (
+        {monthEarnings !== null && monthMinutes > 0 && (
           <p
             className="calendar__record"
-            aria-label={`Lowest month ${formatAmount(lowestPastMonth.total)} in ${dayjs(`${lowestPastMonth.monthKey}-01`).format("MMMM YYYY")}`}
+            aria-label={`Totalt intjänat ${formatMoney(monthEarnings)}`}
           >
-            Lowest month: {formatAmount(lowestPastMonth.total)}
-            <span className="calendar__record-month">
-              {" "}
-              ({dayjs(`${lowestPastMonth.monthKey}-01`).format("MMM YYYY")})
-            </span>
+            Intjänat: {formatMoney(monthEarnings)}
           </p>
         )}
       </div>

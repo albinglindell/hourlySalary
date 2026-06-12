@@ -1,40 +1,38 @@
 import { useEffect, useState } from "react";
 import { Modal, InputNumber, Button, Space } from "antd";
 
-type GoalModalProps = {
+type WageModalProps = {
   monthLabel: string | null;
-  initialGoal: number | undefined;
-  maxDays: number;
-  onSaveHandler: (goal: number) => void;
+  initialWage: number | undefined;
+  onSaveHandler: (wage: number) => void;
   onRemoveHandler: () => void;
   onCloseHandler: () => void;
 };
 
-const GoalModal = ({
+const WageModal = ({
   monthLabel,
-  initialGoal,
-  maxDays,
+  initialWage,
   onSaveHandler,
   onRemoveHandler,
   onCloseHandler,
-}: GoalModalProps) => {
-  const [goal, setGoal] = useState<number | null>(null);
+}: WageModalProps) => {
+  const [wage, setWage] = useState<number | null>(null);
 
   useEffect(() => {
     if (monthLabel !== null) {
-      setGoal(() => initialGoal ?? null);
+      setWage(() => initialWage ?? null);
     }
-  }, [monthLabel, initialGoal]);
+  }, [monthLabel, initialWage]);
 
   const onSaveClickHandler = () => {
-    if (goal === null || Number.isNaN(goal)) return;
-    onSaveHandler(goal);
+    if (wage === null || Number.isNaN(wage)) return;
+    onSaveHandler(wage);
   };
 
   return (
     <Modal
       open={monthLabel !== null}
-      title={monthLabel ? `No-spend goal · ${monthLabel}` : ""}
+      title={monthLabel ? `Timlön · ${monthLabel}` : ""}
       onCancel={onCloseHandler}
       footer={null}
       centered
@@ -44,36 +42,36 @@ const GoalModal = ({
       <Space direction="vertical" size="large" style={{ width: "100%" }}>
         <InputNumber
           autoFocus
-          value={goal ?? undefined}
+          value={wage ?? undefined}
           onChange={(value) =>
-            setGoal(() => (typeof value === "number" ? value : null))
+            setWage(() => (typeof value === "number" ? value : null))
           }
           onPressEnter={onSaveClickHandler}
           min={1}
-          max={maxDays}
-          step={1}
+          step={10}
           size="large"
-          placeholder="No-spend days target"
+          placeholder="Timlön (kr/h)"
           style={{ width: "100%" }}
-          inputMode="numeric"
+          inputMode="decimal"
+          addonAfter="kr/h"
         />
 
         <Space style={{ width: "100%", justifyContent: "space-between" }}>
           <Button
             danger
             onClick={onRemoveHandler}
-            disabled={initialGoal === undefined}
+            disabled={initialWage === undefined}
           >
-            Remove
+            Ta bort
           </Button>
           <Space>
-            <Button onClick={onCloseHandler}>Cancel</Button>
+            <Button onClick={onCloseHandler}>Avbryt</Button>
             <Button
               type="primary"
               onClick={onSaveClickHandler}
-              disabled={goal === null}
+              disabled={wage === null}
             >
-              Save
+              Spara
             </Button>
           </Space>
         </Space>
@@ -82,4 +80,4 @@ const GoalModal = ({
   );
 };
 
-export default GoalModal;
+export default WageModal;
